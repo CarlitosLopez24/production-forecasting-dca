@@ -42,12 +42,14 @@
   <div class="card">
     <label>Type curve</label>
     <select id="tc"><option>P90</option><option selected>P50</option><option>P10</option></select>
-    <label>Oil price <span class="val" id="v-price"></span></label><input type="range" id="price" min="30" max="110" step="1" value="70">
+    <label>Oil price <span class="val" id="v-price"></span></label><input type="range" id="price" min="30" max="110" step="1" value="63">
     <label>Royalty <span class="val" id="v-roy"></span></label><input type="range" id="roy" min="0" max="25" step="0.5" value="12">
-    <label>Operating cost per bbl <span class="val" id="v-opex"></span></label><input type="range" id="opex" min="3" max="20" step="0.5" value="9">
-    <label>Well cost, US$ million <span class="val" id="v-capex"></span></label><input type="range" id="capex" min="6" max="20" step="0.5" value="12">
+    <label>Lifting cost per bbl <span class="val" id="v-opex"></span></label><input type="range" id="opex" min="2" max="15" step="0.5" value="5">
+    <label>Transport and treatment per bbl <span class="val" id="v-trans"></span></label><input type="range" id="trans" min="0" max="10" step="0.5" value="4">
+    <label>Well cost, US$ million <span class="val" id="v-capex"></span></label><input type="range" id="capex" min="8" max="20" step="0.5" value="14">
+    <label>Income tax <span class="val" id="v-tax"></span></label><input type="range" id="tax" min="0" max="40" step="1" value="35">
     <label>Discount rate <span class="val" id="v-rate"></span></label><input type="range" id="rate" min="5" max="20" step="0.5" value="10">
-    <p class="note">Base case (US$ 70/bbl, 12 % royalty, US$ 9/bbl opex, US$ 12 M well, 10 %) is an illustrative assumption, not operator data. Pre-tax, oil only.</p>
+    <p class="note">Base case: US$ 63/bbl, 12 % royalty, US$ 5/bbl lifting and US$ 14 M well (public industry estimates, 2025), US$ 4/bbl transport (assumption), 35 % income tax with 5-year depreciation, 10 % discount rate. Oil only.</p>
     <p class="note" id="bt"></p>
   </div>
   <div>
@@ -66,9 +68,10 @@ const cfg = {displayModeBar:false, responsive:true};
 const lay = (title, x, y, extra={}) => Object.assign({title:{text:title, font:{size:14}}, margin:{l:55,r:10,t:40,b:40},
   xaxis:{title:{text:x}}, yaxis:{title:{text:y}}, paper_bgcolor:'rgba(0,0,0,0)', plot_bgcolor:'rgba(0,0,0,0)', legend:{orientation:'h', y:-0.25}}, extra);
 
-function econ(q, price, roy, opex, capex, rate) {
+function econ(q, price, roy, opex, trans, capex, tax, rate) {
   const cf = [-capex];
-  for (const r of q) cf.push(r * DPM * M3_TO_BBL * (price * (1 - roy) - opex));
+  q.forEach((r, m) => { const op = r * DPM * M3_TO_BBL * (price * (1 - roy) - opex - trans);
+    const dep = m < 60 ? capex / 60 : 0; cf.push(op - tax * Math.max(op - dep, 0)); });
   let npv = 0, cum = 0, pay = null;
   cf.forEach((c, m) => { npv += c / Math.pow(1 + rate, m / 12); cum += c; if (pay === null && cum > 0) pay = m; });
   let lo = -0.99, hi = 1.0, mid = 0;
@@ -77,21 +80,21 @@ function econ(q, price, roy, opex, capex, rate) {
 }
 const $ = id => document.getElementById(id);
 function inputs() { return {k:$('tc').value, price:+$('price').value, roy:+$('roy').value/100, opex:+$('opex').value,
-  capex:+$('capex').value*1e6, rate:+$('rate').value/100}; }
+  trans:+$('trans').value, capex:+$('capex').value*1e6, tax:+$('tax').value/100, rate:+$('rate').value/100}; }
 function update() {
   const i = inputs();
   $('v-price').textContent = 'US$ ' + i.price; $('v-roy').textContent = (i.roy*100).toFixed(1) + ' %';
-  $('v-opex').textContent = 'US$ ' + i.opex; $('v-capex').textContent = (i.capex/1e6).toFixed(1); $('v-rate').textContent = (i.rate*100).toFixed(1) + ' %';
-  const e = econ(D.tc[i.k], i.price, i.roy, i.opex, i.capex, i.rate);
+  $('v-opex').textContent = 'US$ ' + i.opex; $('v-trans').textContent = 'US$ ' + i.trans; $('v-tax').textContent = (i.tax*100).toFixed(0) + ' %'; $('v-capex').textContent = (i.capex/1e6).toFixed(1); $('v-rate').textContent = (i.rate*100).toFixed(1) + ' %';
+  const e = econ(D.tc[i.k], i.price, i.roy, i.opex, i.trans, i.capex, i.tax, i.rate);
   $('k-npv').textContent = (e.npv/1e6).toFixed(1);
   $('k-irr').textContent = e.npv > -i.capex*0.999 ? (e.irr*100).toFixed(0) + ' %' : 'n/a';
   $('k-pay').textContent = e.pay === null ? 'never' : e.pay;
   let lo = 0, hi = 200;
-  for (let n = 0; n < 60; n++) { const m = (lo+hi)/2; if (econ(D.tc[i.k], m, i.roy, i.opex, i.capex, i.rate).npv < 0) lo = m; else hi = m; }
+  for (let n = 0; n < 60; n++) { const m = (lo+hi)/2; if (econ(D.tc[i.k], m, i.roy, i.opex, i.trans, i.capex, i.tax, i.rate).npv < 0) lo = m; else hi = m; }
   $('k-be').textContent = ((lo+hi)/2).toFixed(0);
   let c = 0; const cum = e.cf.slice(0, 121).map(v => (c += v) / 1e6);
   Plotly.react('p-cf', [{y:cum, type:'scatter', line:{color:'#1f5f99'}, name:'cumulative cash flow'}],
-    lay('Cumulative cash flow, ' + i.k + ' well (10 years)', 'months', 'US$ million',
+    lay('Cumulative after-tax cash flow, ' + i.k + ' well (10 years)', 'months', 'US$ million',
         {shapes:[{type:'line', x0:0, x1:120, y0:0, y1:0, line:{color:'#888', width:1}}]}), cfg);
 }
 const t = [...Array(120).keys()];

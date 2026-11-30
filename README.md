@@ -1,6 +1,6 @@
 # Production Forecasting with Decline Curve Analysis: Vaca Muerta Shale Oil
 
-Forecast oil production and estimated ultimate recovery (EUR) for **641 horizontal shale oil wells** in Argentina's Vaca Muerta formation, **backtest the forecasts on unseen months**, build **P10/P50/P90 type curves** and turn the type well into an **economic model** (cash flow, NPV, IRR, break-even) with an interactive sensitivity dashboard.
+Forecast oil production and estimated ultimate recovery (EUR) for **641 horizontal shale oil wells** in Argentina's Vaca Muerta formation, **backtest the forecasts on unseen months**, build **P10/P50/P90 type curves** and turn the type well into an **after-tax economic model** (cash flow, NPV, IRR, break-even) with an interactive sensitivity dashboard.
 
 **Stack:** Python · pandas · NumPy · SciPy (curve fitting) · DuckDB (Parquet extraction) · matplotlib · Plotly.js dashboard
 
@@ -9,11 +9,11 @@ Forecast oil production and estimated ultimate recovery (EUR) for **641 horizont
 | | |
 |---|---|
 | Data QC | 900 wells and 57,667 well-months checked; 249 gas-window wells removed; 6,890 shut-in and 4,415 partial months excluded from fitting |
-| Forecast backtest (fit on months 1–24, predict months 25–36, 593 wells) | Median absolute error **23 %** vs **36 %** for a flat-rate baseline; median bias **0 %** vs **+30 %**; total oil of the portfolio predicted within **0.1 %** |
+| Forecast backtest (fit on months 1–24, predict months 25–36, 593 wells) | Median absolute error **23 %** vs **36 %** for a flat-rate baseline; median bias **0 %** vs **+30 %**; portfolio total within **±3.5 %** (95 % bootstrap interval) |
 | EUR per well, 30 years | P90 **411**, P50 **825**, P10 **1,470** thousand bbl |
 | Type curves | P50: qi = 167 m³/d, b = 1.30, with an 8 %/year terminal decline |
-| P50 type-well economics (illustrative assumptions) | NPV10 **US$ 17.4 M**, IRR **91 %**, payback **14 months**, break-even **US$ 35/bbl** |
-| Biggest value driver | Well quality: NPV10 ranges from US$ 1.2 M (P90 well) to US$ 43.5 M (P10 well), far more than a ±20 % change in price or cost |
+| P50 type-well economics (after tax, costs anchored on 2025 industry estimates) | NPV10 **US$ 6.6 M**, IRR **28 %**, payback **34 months**; break-even **US$ 44/bbl** (NPV10 = 0) and **US$ 50/bbl** for a 15 % IRR |
+| Biggest value driver | Well quality: a P90 well loses money (NPV10 −US$ 4.0 M) while a P10 well makes US$ 21.7 M, a wider swing than ±20 % in price or cost |
 
 ![Type curves](figs/fig05_type_curves.png)
 
@@ -48,7 +48,7 @@ Monthly production by well from Argentina's **Secretaría de Energía** (Capítu
 4. **Backtest:** fit on months 1–24 only, predict cumulative oil for months 25–36 and compare with actual production; baseline = holding the month 22–24 rate flat.
 5. **EUR:** produced to date + forecast to 30 years or an economic limit of 1 m³/d.
 6. **Type curves:** align wells on the peak month, take the 10th/50th/90th percentile rate each month, and fit each percentile curve.
-7. **Economics:** monthly pre-tax cash flow for one well; NPV10, IRR, payback, break-even price and a one-at-a-time sensitivity (tornado).
+7. **Economics:** monthly after-tax cash flow for one well; NPV10, IRR, payback, break-even price and a one-at-a-time sensitivity (tornado).
 
 ![Example fit](figs/fig02_example_fit.png)
 
@@ -58,10 +58,10 @@ Monthly production by well from Argentina's **Secretaría de Energía** (Capítu
 
 | Forecast made at month 24 | Median abs. error | Median bias | Wells within ±20 % | Portfolio error |
 |---|---|---|---|---|
-| **Arps hyperbolic** | **23.5 %** | **+0.4 %** | **44 %** | **+0.1 %** |
+| **Arps hyperbolic** | **23.5 %** | **+0.4 %** | **44 %** | **+0.1 %** (95 % interval −3.5 % to +3.6 %) |
 | Naive flat rate | 35.9 % | +29.8 % | 24 % | +30.0 % |
 
-The flat-rate extrapolation systematically over-forecasts because it ignores decline. Arps is unbiased at portfolio level, which is what matters for a field-level plan, while individual wells still carry ±20–25 % error, mostly from operational events (shut-ins, nearby new wells) that no decline model can see.
+The flat-rate extrapolation systematically over-forecasts because it ignores decline. Arps is unbiased at portfolio level, which is what matters for a field-level plan: the +0.1 % on this sample is partly luck, and resampling the wells puts the realistic portfolio error within about ±3.5 %. Individual wells still carry ±20–25 % error, mostly from operational events (shut-ins, nearby new wells) that no decline model can see.
 
 ![Backtest](figs/fig03_backtest_errors.png)
 
@@ -73,21 +73,31 @@ The well-level EUR percentiles (411 / 825 / 1,470 thousand bbl) and the type-cur
 
 ### Economics of a new well
 
-**Assumptions (illustrative, not operator data):** oil US$ 70/bbl flat, royalty 12 %, operating cost US$ 9/bbl, well cost US$ 12 M at month 0, discount rate 10 %/year, oil only, pre-tax.
+| Input | Value | Basis |
+|---|---|---|
+| Realised oil price | US$ 63/bbl, flat | close to WTI in mid-2025 |
+| Royalty | 12 % | standard provincial royalty |
+| Lifting cost | US$ 5/bbl | Aleph Energy estimate, 2025 [1] |
+| Transport and treatment | US$ 4/bbl | assumption (well cost excludes pipelines and plants) |
+| Well cost | US$ 14 M at month 0 | Aleph Energy estimate, 2025 [1] |
+| Income tax | 35 %, well cost depreciated over 5 years | simplified, no loss carry-forward |
+| Discount rate | 10 %/year | NPV10 convention |
 
 | Type well | EUR (thousand bbl) | NPV10 (US$ M) | IRR | Payback |
 |---|---|---|---|---|
-| P90 | 396 | 1.2 | 13 % | 63 months |
-| **P50** | **909** | **17.4** | **91 %** | **14 months** |
-| P10 | 1,768 | 43.5 | 345 % | 7 months |
+| P90 | 396 | −4.0 | 1 % | 20 years |
+| **P50** | **909** | **6.6** | **28 %** | **34 months** |
+| P10 | 1,768 | 21.7 | 85 % | 15 months |
+
+The P50 break-even (US$ 50/bbl for a 15 % return) is in line with the roughly US$ 45/bbl that industry analysts publish for a typical Vaca Muerta well [1], which is a useful sanity check on the type curve and the cost inputs.
 
 ![Tornado](figs/fig06_tornado.png)
 
-Well quality dominates value: the spread between a P90 and a P10 well is larger than any ±20 % change in price, cost or discount rate. In a development plan, where to drill and how to complete the well matter more than a few dollars per barrel.
+Well quality dominates value: the spread between a P90 and a P10 well is larger than any ±20 % change in price, cost or discount rate, and a P90 well does not pay back its cost. In a development plan, where to drill and how to complete the well matter more than a few dollars per barrel.
 
 ## 6. Interactive dashboard
 
-`dashboard/index.html` is a self-contained page: choose the type curve and move oil price, royalty, operating cost, well cost and discount rate; NPV, IRR, payback, break-even price and the cash-flow curve update instantly. Open it in a browser after cloning, or rebuild it with `python src/build_dashboard.py`.
+`dashboard/index.html` is a self-contained page: choose the type curve and move oil price, royalty, lifting and transport cost, well cost, income tax and discount rate; NPV, IRR, payback, break-even price and the cash-flow curve update instantly. Open it in a browser after cloning, or rebuild it with `python src/build_dashboard.py`.
 
 ![Dashboard](figs/dashboard.png)
 
@@ -95,7 +105,7 @@ Well quality dominates value: the spread between a P90 and a P10 well is larger 
 
 - Calendar-day rates mix reservoir decline with operations (choke changes, shut-ins, interference from new wells nearby).
 - The public dataset has no lateral length or completion size, so wells cannot be normalised per meter of lateral; that would narrow the P10–P90 spread.
-- Economics are oil-only with assumed prices and costs; gas, taxes and abandonment are not included.
+- Economics are oil-only with a flat price and simplified taxes; gas revenue, export duties and abandonment are not included.
 - Next: normalise by lateral length when completion data is available, model GOR and water to value gas, and compare Arps with a machine-learning model trained on early-time features.
 
 ## Repository structure
@@ -123,5 +133,6 @@ cd .. && python src/build_dashboard.py
 - J. J. Arps, "Analysis of Decline Curves," *Transactions of the AIME*, vol. 160, 1945.
 - Secretaría de Energía de Argentina, *Producción de pozos de gas y petróleo (Capítulo IV)*, datos abiertos.
 - `petrodb` open Parquet mirror: https://github.com/oskrgab/volve-db
+- [1] El Economista, "Vaca Muerta bajo la lupa: revelan el precio mínimo para no perder plata" (Aleph Energy estimates), June 2025: https://eleconomista.com.ar/energia/vaca-muerta-lupa-revelan-precio-minimo-perder-plata-n85612
 
 **Author:** Carlos Eduardo López Urbais

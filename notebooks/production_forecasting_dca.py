@@ -159,6 +159,15 @@ summary = pd.DataFrame({
     "portfolio error %": [bt.dca.sum() / bt.actual.sum() - 1, bt.naive.sum() / bt.actual.sum() - 1],
 }, index=["Arps (fit on 24 months)", "Naive flat rate"])
 RESULTS["backtest"] = {"wells": int(len(bt)), **{f"{k}|{i}": float(v) for k, s in summary.items() for i, v in s.items()}}
+
+# A single portfolio number hides how lucky it is: resample the wells to get a 95 % interval
+boot = []
+for _ in range(2000):
+    s = bt.sample(len(bt), replace=True, random_state=int(RNG.integers(1e9)))
+    boot.append(s.dca.sum() / s.actual.sum() - 1)
+ci_port = np.percentile(boot, [2.5, 97.5])
+RESULTS["backtest"]["portfolio_error_ci95"] = [float(ci_port[0]), float(ci_port[1])]
+print(f"Portfolio error 95 % bootstrap interval: {100*ci_port[0]:+.1f} % to {100*ci_port[1]:+.1f} %")
 (summary * 100).round(1)
 
 # %%
@@ -255,26 +264,33 @@ pd.DataFrame(RESULTS["type_curve_params"]).T.round(3)
 # %% [markdown]
 # ## 6. Economics of the type well
 #
-# A simple pre-tax, oil-only cash flow for one new well. **All prices and costs below are assumptions**
-# chosen as round, plausible figures for illustration, not data from an operator. They are the inputs to
-# change first if this model is used for a real decision.
+# An after-tax, oil-only cash flow for one new well. Costs are anchored on public industry figures for
+# Vaca Muerta: Aleph Energy (cited by El Economista, June 2025) puts a typical horizontal well at about
+# **US$ 14 million** and lifting cost at about **US$ 5/bbl**, with a break-even near **US$ 45/bbl** for a
+# 15 % return. The other inputs are labelled assumptions. They are the inputs to change first if this
+# model is used for a real decision.
 #
-# | Assumption | Value |
-# |---|---|
-# | Oil price | US$ 70 / bbl, flat |
-# | Royalty | 12 % of revenue |
-# | Operating cost | US$ 9 / bbl |
-# | Well cost (drill + complete), month 0 | US$ 12 million |
-# | Discount rate | 10 % per year |
-# | Gas, taxes and abandonment | not included |
+# | Input | Value | Basis |
+# |---|---|---|
+# | Realised oil price | US$ 63 / bbl, flat | close to WTI in mid-2025 (same article) |
+# | Royalty | 12 % of revenue | standard provincial royalty |
+# | Lifting cost | US$ 5 / bbl | Aleph Energy |
+# | Transport and treatment | US$ 4 / bbl | assumption (well cost excludes pipelines and plants) |
+# | Well cost (drill + complete), month 0 | US$ 14 million | Aleph Energy |
+# | Income tax | 35 % on profit, well cost depreciated over 5 years | simplified: no loss carry-forward |
+# | Discount rate | 10 % per year | industry convention (NPV10) |
+# | Gas and abandonment | not included | |
 
 # %%
-BASE = dict(price=70.0, royalty=0.12, opex=9.0, capex=12.0e6, rate=0.10)
+BASE = dict(price=63.0, royalty=0.12, opex=5.0, transport=4.0, capex=14.0e6, tax=0.35, rate=0.10)
+DEPR_MONTHS = 60
 
-def economics(q_m3d, price, royalty, opex, capex, rate):
+def economics(q_m3d, price, royalty, opex, transport, capex, tax, rate):
     oil_bbl = q_m3d * DAYS_PER_MONTH * BBL_PER_M3
-    cf = oil_bbl * (price * (1 - royalty) - opex)
-    cf = np.concatenate([[-capex], cf])
+    operating = oil_bbl * (price * (1 - royalty) - opex - transport)
+    depreciation = np.where(np.arange(len(oil_bbl)) < DEPR_MONTHS, capex / DEPR_MONTHS, 0.0)
+    taxes = tax * np.clip(operating - depreciation, 0, None)
+    cf = np.concatenate([[-capex], operating - taxes])
     months = np.arange(len(cf))
     disc = (1 + rate) ** (-months / 12)
     npv = float(np.sum(cf * disc))
@@ -297,20 +313,29 @@ RESULTS["economics"] = {k: {"npv10_musd": float(v["npv_musd"]), "irr": float(v["
 eco_table.round(2)
 
 # %%
-# Break-even oil price for the P50 well (NPV10 = 0)
-lo, hi = 0.0, 200.0
-for _ in range(100):
-    mid = (lo + hi) / 2
-    lo, hi = (mid, hi) if economics(tc["P50"].to_numpy(), **{**BASE, "price": mid})["npv_musd"] < 0 else (lo, mid)
-RESULTS["breakeven_price_p50"] = float(mid)
-print(f"P50 break-even oil price: US$ {mid:.1f}/bbl")
+# Break-even oil price for the P50 well: NPV10 = 0, and the price that gives a 15 % IRR
+def breakeven(test):
+    lo, hi = 0.0, 200.0
+    for _ in range(100):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if not test(economics(tc["P50"].to_numpy(), **{**BASE, "price": mid})) else (lo, mid)
+    return mid
+be_npv = breakeven(lambda e: e["npv_musd"] >= 0)
+be_15 = breakeven(lambda e: e["irr"] >= 0.15)
+RESULTS["breakeven_price_p50"] = float(be_npv)
+RESULTS["breakeven_price_p50_irr15"] = float(be_15)
+print(f"P50 break-even oil price: US$ {be_npv:.1f}/bbl (NPV10 = 0), US$ {be_15:.1f}/bbl for a 15 % IRR")
 
 # Tornado: one input at a time, ±20 % (EUR swings to the P90 / P10 type curve)
 base_npv = eco["P50"]["npv_musd"]
 sens = []
-for name, key in [("Oil price", "price"), ("Well cost", "capex"), ("Operating cost", "opex"), ("Discount rate", "rate")]:
-    low = economics(tc["P50"].to_numpy(), **{**BASE, key: BASE[key] * 0.8})["npv_musd"]
-    high = economics(tc["P50"].to_numpy(), **{**BASE, key: BASE[key] * 1.2})["npv_musd"]
+for name, key in [("Oil price", "price"), ("Well cost", "capex"), ("Lifting + transport cost", None), ("Discount rate", "rate")]:
+    if key is None:
+        low = economics(tc["P50"].to_numpy(), **{**BASE, "opex": BASE["opex"] * 0.8, "transport": BASE["transport"] * 0.8})["npv_musd"]
+        high = economics(tc["P50"].to_numpy(), **{**BASE, "opex": BASE["opex"] * 1.2, "transport": BASE["transport"] * 1.2})["npv_musd"]
+    else:
+        low = economics(tc["P50"].to_numpy(), **{**BASE, key: BASE[key] * 0.8})["npv_musd"]
+        high = economics(tc["P50"].to_numpy(), **{**BASE, key: BASE[key] * 1.2})["npv_musd"]
     sens.append((name + " ±20 %", low, high))
 sens.append(("Type curve P90 / P10", eco["P90"]["npv_musd"], eco["P10"]["npv_musd"]))
 sens = pd.DataFrame(sens, columns=["input", "low_input", "high_input"])
@@ -324,7 +349,7 @@ for i, r in enumerate(sens.itertuples()):
     ax.barh(i, hi_ - lo_, left=lo_, color=BLUE, alpha=0.8)
 ax.axvline(base_npv, color=ORANGE, ls="--", label=f"base NPV10 = US$ {base_npv:.1f} M")
 ax.set_yticks(range(len(sens)), sens.input); ax.set_xlabel("NPV10, US$ million"); ax.legend(loc="lower right")
-ax.set_title("Sensitivity of the P50 well NPV10")
+ax.set_title("Sensitivity of the P50 well NPV10 (after tax)")
 plt.tight_layout(); plt.savefig("../figs/fig06_tornado.png", bbox_inches="tight"); plt.show()
 
 # %%
@@ -332,7 +357,7 @@ fig, ax = plt.subplots(figsize=(8, 3.8))
 for k, c in zip(["P10", "P50", "P90"], [BLUE, ORANGE, GREY]):
     ax.plot(np.cumsum(eco[k]["cf"])[:121] / 1e6, color=c, label=f"{k}: NPV10 US$ {eco[k]['npv_musd']:.1f} M")
 ax.axhline(0, color="k", lw=0.8)
-ax.set(title="Cumulative undiscounted cash flow (first 10 years)", xlabel="months", ylabel="US$ million"); ax.legend()
+ax.set(title="Cumulative after-tax cash flow, undiscounted (first 10 years)", xlabel="months", ylabel="US$ million"); ax.legend()
 plt.tight_layout(); plt.savefig("../figs/fig07_cumulative_cash_flow.png", bbox_inches="tight"); plt.show()
 
 with open("../results.json", "w") as f:
@@ -345,6 +370,6 @@ with open("../results.json", "w") as f:
 #   the README summarises them.
 # * **Limitations:** calendar-day rates mix reservoir decline with operational effects (choke changes,
 #   interference from new wells nearby); no normalisation by lateral length or completion size is
-#   possible because the public dataset does not include them; oil-only economics with assumed prices and costs.
+#   possible because the public dataset does not include them; oil-only economics with a flat price and simplified taxes.
 # * **Next steps:** normalise by lateral length when completion data is available, model GOR and water
 #   to value gas, and compare Arps with a data-driven model (e.g., gradient boosting on early-time features).

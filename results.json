@@ -21,7 +21,11 @@
     "wells within \u00b120 %|Arps (fit on 24 months)": 0.4350758853288364,
     "wells within \u00b120 %|Naive flat rate": 0.24451939291736932,
     "portfolio error %|Arps (fit on 24 months)": 0.0010169370980588344,
-    "portfolio error %|Naive flat rate": 0.2996614223341614
+    "portfolio error %|Naive flat rate": 0.2996614223341614,
+    "portfolio_error_ci95": [
+      -0.03454521553791301,
+      0.03642986766478727
+    ]
   },
   "eur_mbbl": {
     "P90": 411.2293417793795,
@@ -54,47 +58,48 @@
   },
   "economics": {
     "P90": {
-      "npv10_musd": 1.2203610553854585,
-      "irr": 0.13429573080494217,
-      "payback_months": 63
+      "npv10_musd": -3.960470274420562,
+      "irr": 0.011324458343534793,
+      "payback_months": 239
     },
     "P50": {
-      "npv10_musd": 17.396986608329648,
-      "irr": 0.9065566955341775,
-      "payback_months": 14
+      "npv10_musd": 6.566618287707548,
+      "irr": 0.28286711081867866,
+      "payback_months": 34
     },
     "P10": {
-      "npv10_musd": 43.484513976965474,
-      "irr": 3.4471973862319754,
-      "payback_months": 7
+      "npv10_musd": 21.723670910767314,
+      "irr": 0.8490667211525731,
+      "payback_months": 15
     }
   },
-  "breakeven_price_p50": 34.626805129328105,
+  "breakeven_price_p50": 44.324594162853714,
+  "breakeven_price_p50_irr15": 49.8451680965196,
   "tornado": [
     {
-      "input": "Operating cost \u00b120 %",
-      "low_input": 18.4,
-      "high_input": 16.39
+      "input": "Lifting + transport cost \u00b120 %",
+      "low_input": 7.26,
+      "high_input": 5.87
     },
     {
       "input": "Discount rate \u00b120 %",
-      "low_input": 19.56,
-      "high_input": 15.61
+      "low_input": 7.97,
+      "high_input": 5.39
     },
     {
       "input": "Well cost \u00b120 %",
-      "low_input": 19.8,
-      "high_input": 15.0
+      "low_input": 8.76,
+      "high_input": 4.24
     },
     {
       "input": "Oil price \u00b120 %",
-      "low_input": 10.51,
-      "high_input": 24.28
+      "low_input": 2.19,
+      "high_input": 10.76
     },
     {
       "input": "Type curve P90 / P10",
-      "low_input": 1.22,
-      "high_input": 43.48
+      "low_input": -3.96,
+      "high_input": 21.72
     }
   ]
 }
