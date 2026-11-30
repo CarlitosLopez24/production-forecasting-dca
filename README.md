@@ -89,6 +89,8 @@ Well quality dominates value: the spread between a P90 and a P10 well is larger 
 
 `dashboard/index.html` is a self-contained page: choose the type curve and move oil price, royalty, operating cost, well cost and discount rate; NPV, IRR, payback, break-even price and the cash-flow curve update instantly. Open it in a browser after cloning, or rebuild it with `python src/build_dashboard.py`.
 
+![Dashboard](figs/dashboard.png)
+
 ## 7. Limitations and next steps
 
 - Calendar-day rates mix reservoir decline with operations (choke changes, shut-ins, interference from new wells nearby).
