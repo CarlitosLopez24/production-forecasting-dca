@@ -1,0 +1,100 @@
+{
+  "qc": {
+    "rows_raw": 57667,
+    "missing_volumes": 207,
+    "negative_volumes": 0,
+    "tef_above_days": 6,
+    "rows_before_first_oil_dropped": 1425,
+    "shut_in_months": 6890,
+    "partial_months": 4415,
+    "wells_total": 900,
+    "wells_gas_window_dropped": 249,
+    "wells_short_history_dropped": 0,
+    "wells_kept": 651
+  },
+  "backtest": {
+    "wells": 593,
+    "median abs. % error|Arps (fit on 24 months)": 0.23492616633123226,
+    "median abs. % error|Naive flat rate": 0.3589902759832194,
+    "median bias %|Arps (fit on 24 months)": 0.004315811768187719,
+    "median bias %|Naive flat rate": 0.2978343279252637,
+    "wells within \u00b120 %|Arps (fit on 24 months)": 0.4350758853288364,
+    "wells within \u00b120 %|Naive flat rate": 0.24451939291736932,
+    "portfolio error %|Arps (fit on 24 months)": 0.0010169370980588344,
+    "portfolio error %|Naive flat rate": 0.2996614223341614
+  },
+  "eur_mbbl": {
+    "P90": 411.2293417793795,
+    "P50": 825.364977830337,
+    "P10": 1469.9018318264755
+  },
+  "b_median": 1.1378361935946253,
+  "wells_fitted": 641,
+  "type_curve_eur_mbbl": {
+    "P90": 396.0,
+    "P50": 909.0,
+    "P10": 1768.0
+  },
+  "type_curve_params": {
+    "P90": {
+      "qi_m3d": 91.70466318674629,
+      "di_month": 0.28406447272451385,
+      "b": 1.2773137855184007
+    },
+    "P50": {
+      "qi_m3d": 167.21018024326557,
+      "di_month": 0.20690202152443068,
+      "b": 1.2994669086873538
+    },
+    "P10": {
+      "qi_m3d": 259.0097724758435,
+      "di_month": 0.1531415150775885,
+      "b": 1.3525703834782516
+    }
+  },
+  "economics": {
+    "P90": {
+      "npv10_musd": 1.2203610553854585,
+      "irr": 0.13429573080494217,
+      "payback_months": 63
+    },
+    "P50": {
+      "npv10_musd": 17.396986608329648,
+      "irr": 0.9065566955341775,
+      "payback_months": 14
+    },
+    "P10": {
+      "npv10_musd": 43.484513976965474,
+      "irr": 3.4471973862319754,
+      "payback_months": 7
+    }
+  },
+  "breakeven_price_p50": 34.626805129328105,
+  "tornado": [
+    {
+      "input": "Operating cost \u00b120 %",
+      "low_input": 18.4,
+      "high_input": 16.39
+    },
+    {
+      "input": "Discount rate \u00b120 %",
+      "low_input": 19.56,
+      "high_input": 15.61
+    },
+    {
+      "input": "Well cost \u00b120 %",
+      "low_input": 19.8,
+      "high_input": 15.0
+    },
+    {
+      "input": "Oil price \u00b120 %",
+      "low_input": 10.51,
+      "high_input": 24.28
+    },
+    {
+      "input": "Type curve P90 / P10",
+      "low_input": 1.22,
+      "high_input": 43.48
+    }
+  ]
+}

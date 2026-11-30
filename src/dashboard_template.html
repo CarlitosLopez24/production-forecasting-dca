@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vaca Muerta Type Well Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2430; --muted:#5d6675; --line:#e3e6eb; --blue:#1f5f99; --orange:#d9822b; --grey:#8a8f98; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding:20px 24px 8px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  header p { margin:0; color:var(--muted); }
+  .wrap { padding:12px 24px 32px; display:grid; gap:16px; grid-template-columns: 280px 1fr; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .kpis { display:grid; grid-template-columns: repeat(4, 1fr); gap:12px; grid-column: 1 / -1; }
+  .kpi .v { font-size:22px; font-weight:650; }
+  .kpi .l { color:var(--muted); font-size:12px; }
+  label { display:block; margin:12px 0 2px; font-weight:600; font-size:13px; }
+  input[type=range] { width:100%; }
+  .val { float:right; font-weight:400; color:var(--muted); }
+  select { width:100%; padding:6px; border-radius:6px; border:1px solid var(--line); }
+  .grid2 { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+  .plot { height:300px; }
+  .note { color:var(--muted); font-size:12px; margin-top:12px; }
+  @media (max-width: 860px) { .wrap { grid-template-columns: 1fr; padding:12px 16px; } .grid2 { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Vaca Muerta shale oil: type well economics</h1>
+  <p>Decline-curve type wells built from public Argentine production data. Move the inputs to see how NPV responds.</p>
+</header>
+<div class="wrap">
+  <div class="kpis">
+    <div class="card kpi"><div class="v" id="k-npv">–</div><div class="l">NPV10, US$ million</div></div>
+    <div class="card kpi"><div class="v" id="k-irr">–</div><div class="l">IRR (annual)</div></div>
+    <div class="card kpi"><div class="v" id="k-pay">–</div><div class="l">Payback, months</div></div>
+    <div class="card kpi"><div class="v" id="k-be">–</div><div class="l">Break-even oil price, US$/bbl</div></div>
+  </div>
+  <div class="card">
+    <label>Type curve</label>
+    <select id="tc"><option>P90</option><option selected>P50</option><option>P10</option></select>
+    <label>Oil price <span class="val" id="v-price"></span></label><input type="range" id="price" min="30" max="110" step="1" value="70">
+    <label>Royalty <span class="val" id="v-roy"></span></label><input type="range" id="roy" min="0" max="25" step="0.5" value="12">
+    <label>Operating cost per bbl <span class="val" id="v-opex"></span></label><input type="range" id="opex" min="3" max="20" step="0.5" value="9">
+    <label>Well cost, US$ million <span class="val" id="v-capex"></span></label><input type="range" id="capex" min="6" max="20" step="0.5" value="12">
+    <label>Discount rate <span class="val" id="v-rate"></span></label><input type="range" id="rate" min="5" max="20" step="0.5" value="10">
+    <p class="note">Base case (US$ 70/bbl, 12 % royalty, US$ 9/bbl opex, US$ 12 M well, 10 %) is an illustrative assumption, not operator data. Pre-tax, oil only.</p>
+    <p class="note" id="bt"></p>
+  </div>
+  <div>
+    <div class="grid2">
+      <div class="card"><div id="p-tc" class="plot"></div></div>
+      <div class="card"><div id="p-cf" class="plot"></div></div>
+      <div class="card"><div id="p-eur" class="plot"></div></div>
+      <div class="card"><div id="p-vin" class="plot"></div></div>
+    </div>
+  </div>
+</div>
+<script>
+const D = __DATA__;
+const M3_TO_BBL = 6.2898, DPM = 30.4375;
+const cfg = {displayModeBar:false, responsive:true};
+const lay = (title, x, y, extra={}) => Object.assign({title:{text:title, font:{size:14}}, margin:{l:55,r:10,t:40,b:40},
+  xaxis:{title:{text:x}}, yaxis:{title:{text:y}}, paper_bgcolor:'rgba(0,0,0,0)', plot_bgcolor:'rgba(0,0,0,0)', legend:{orientation:'h', y:-0.25}}, extra);
+
+function econ(q, price, roy, opex, capex, rate) {
+  const cf = [-capex];
+  for (const r of q) cf.push(r * DPM * M3_TO_BBL * (price * (1 - roy) - opex));
+  let npv = 0, cum = 0, pay = null;
+  cf.forEach((c, m) => { npv += c / Math.pow(1 + rate, m / 12); cum += c; if (pay === null && cum > 0) pay = m; });
+  let lo = -0.99, hi = 1.0, mid = 0;
+  for (let i = 0; i < 120; i++) { mid = (lo + hi) / 2; let f = 0; cf.forEach((c, m) => f += c / Math.pow(1 + mid, m)); if (f > 0) lo = mid; else hi = mid; }
+  return {npv, irr: Math.pow(1 + mid, 12) - 1, pay, cf};
+}
+const $ = id => document.getElementById(id);
+function inputs() { return {k:$('tc').value, price:+$('price').value, roy:+$('roy').value/100, opex:+$('opex').value,
+  capex:+$('capex').value*1e6, rate:+$('rate').value/100}; }
+function update() {
+  const i = inputs();
+  $('v-price').textContent = 'US$ ' + i.price; $('v-roy').textContent = (i.roy*100).toFixed(1) + ' %';
+  $('v-opex').textContent = 'US$ ' + i.opex; $('v-capex').textContent = (i.capex/1e6).toFixed(1); $('v-rate').textContent = (i.rate*100).toFixed(1) + ' %';
+  const e = econ(D.tc[i.k], i.price, i.roy, i.opex, i.capex, i.rate);
+  $('k-npv').textContent = (e.npv/1e6).toFixed(1);
+  $('k-irr').textContent = e.npv > -i.capex*0.999 ? (e.irr*100).toFixed(0) + ' %' : 'n/a';
+  $('k-pay').textContent = e.pay === null ? 'never' : e.pay;
+  let lo = 0, hi = 200;
+  for (let n = 0; n < 60; n++) { const m = (lo+hi)/2; if (econ(D.tc[i.k], m, i.roy, i.opex, i.capex, i.rate).npv < 0) lo = m; else hi = m; }
+  $('k-be').textContent = ((lo+hi)/2).toFixed(0);
+  let c = 0; const cum = e.cf.slice(0, 121).map(v => (c += v) / 1e6);
+  Plotly.react('p-cf', [{y:cum, type:'scatter', line:{color:'#1f5f99'}, name:'cumulative cash flow'}],
+    lay('Cumulative cash flow, ' + i.k + ' well (10 years)', 'months', 'US$ million',
+        {shapes:[{type:'line', x0:0, x1:120, y0:0, y1:0, line:{color:'#888', width:1}}]}), cfg);
+}
+const t = [...Array(120).keys()];
+Plotly.newPlot('p-tc', ['P10','P50','P90'].map((k, j) => ({x:t, y:D.tc[k].slice(0,120), name:k, line:{color:['#1f5f99','#d9822b','#8a8f98'][j]}})),
+  lay('Type curves (first 10 years)', 'months since peak', 'oil rate, m³/d', {yaxis:{type:'log', title:{text:'oil rate, m³/d'}}}), cfg);
+Plotly.newPlot('p-eur', [{x:D.eur_hist, type:'histogram', nbinsx:40, marker:{color:'#1f5f99'}}],
+  lay('EUR per well (' + D.kpi.wells + ' wells)', 'thousand bbl', 'wells'), cfg);
+Plotly.newPlot('p-vin', [
+  {x:D.vintage.years, y:D.vintage.p50, name:'P50', type:'bar', marker:{color:'#d9822b'}},
+  {x:D.vintage.years, y:D.vintage.p10, name:'P10', mode:'lines+markers', line:{color:'#1f5f99'}},
+  {x:D.vintage.years, y:D.vintage.p90, name:'P90', mode:'lines+markers', line:{color:'#8a8f98'}}],
+  lay('EUR by first-oil year', '', 'thousand bbl'), cfg);
+$('bt').textContent = 'Backtest (forecast at month 24, check months 25–36): median absolute error ' +
+  (D.kpi.bt_mape*100).toFixed(0) + ' % vs ' + (D.kpi.bt_naive*100).toFixed(0) + ' % for a flat-rate baseline.';
+document.querySelectorAll('input,select').forEach(el => el.addEventListener('input', update));
+update();
+</script>
+</body>
+</html>
